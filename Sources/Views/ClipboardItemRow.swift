@@ -1,0 +1,108 @@
+import SwiftUI
+
+/// 单条剪切板记录行视图 - 紧凑单行布局
+struct ClipboardItemRow: View {
+    let item: ClipboardItem
+    let displayNumber: Int   // 1-9 display number
+    let isSelected: Bool
+    let onSelect: () -> Void
+    let onDelete: () -> Void
+    let onToggleFavorite: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            // Number badge
+            Text("\(displayNumber)")
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundColor(isSelected ? .accentColor : .secondary)
+                .frame(width: 14, height: 14)
+                .background(
+                    isSelected
+                        ? Color.accentColor.opacity(0.2)
+                        : Color.secondary.opacity(0.1)
+                )
+                .cornerRadius(3)
+
+            // Content type icon
+            contentTypeIcon
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+                .frame(width: 14)
+
+            // Content - single line
+            contentPreview
+                .font(.system(size: 12))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .foregroundColor(.primary)
+
+            Spacer(minLength: 4)
+
+            // Time + app (compact)
+            Text(item.timeAgo)
+                .font(.system(size: 9))
+                .foregroundColor(.secondary.opacity(0.7))
+                .lineLimit(1)
+                .layoutPriority(-1)
+
+            // Action buttons on hover/select
+            if isHovered || isSelected {
+                HStack(spacing: 2) {
+                    Button(action: onToggleFavorite) {
+                        Image(systemName: item.isFavorite ? "star.fill" : "star")
+                            .font(.system(size: 10))
+                            .foregroundColor(item.isFavorite ? .yellow : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(item.isFavorite ? "Unfavorite" : "Favorite")
+
+                    Button(action: onDelete) {
+                        Image(systemName: "xmark.circle")
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Delete")
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(height: 30)
+        .background(
+            isSelected
+                ? Color.accentColor.opacity(0.18)
+                : (isHovered ? Color.accentColor.opacity(0.07) : Color.clear)
+        )
+        .cornerRadius(5)
+        .contentShape(Rectangle())
+        .onTapGesture { onSelect() }
+        .onHover { isHovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(displayNumber). \(item.preview)")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    @ViewBuilder
+    private var contentTypeIcon: some View {
+        switch item.contentType {
+        case .text:     Image(systemName: "doc.text")
+        case .richText: Image(systemName: "doc.richtext")
+        case .url:      Image(systemName: "link")
+        case .image:    Image(systemName: "photo")
+        case .filePath: Image(systemName: "folder")
+        }
+    }
+
+    @ViewBuilder
+    private var contentPreview: some View {
+        if item.contentType == .image {
+            Text("[Image]")
+                .foregroundColor(.secondary)
+        } else {
+            Text(item.preview)
+        }
+    }
+}
