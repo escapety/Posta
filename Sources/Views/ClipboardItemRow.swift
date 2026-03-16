@@ -107,7 +107,7 @@ struct ClipboardItemRow: View {
     @ViewBuilder
     private var contentPreview: some View {
         if isImage {
-            Text("[Image]")
+            Text(item.preview)
                 .foregroundColor(.secondary)
         } else {
             Text(item.preview)

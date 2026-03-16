@@ -188,6 +188,17 @@ final class ClipboardMonitor: ObservableObject {
         storage.pruneOldItems()
         loadHistory()
         onClipboardChange?(savedItem)
+
+        // 异步 OCR 识别图片中的文字
+        if savedItem.contentType == .image, let id = savedItem.id {
+            OCRService.shared.recognizeText(imageAt: savedItem.content) { [weak self] ocrText in
+                guard let ocrText = ocrText else { return }
+                self?.storage.updateOCRText(id: id, ocrText: ocrText)
+                DispatchQueue.main.async {
+                    self?.loadHistory()
+                }
+            }
+        }
     }
 
     /// 将某条记录复制回剪切板，并更新使用时间使其排到最前

@@ -14,6 +14,7 @@ final class StorageService {
     private init() {
         openDatabase()
         createTable()
+        migrateSchema()
     }
 
     deinit {
@@ -61,6 +62,13 @@ final class StorageService {
         }
     }
 
+    /// 数据库迁移：为已有表添加新列
+    private func migrateSchema() {
+        // Add ocr_text column if not exists
+        // SQLite ALTER TABLE ADD COLUMN is safe — it's a no-op if column already exists (error is ignored)
+        execute("ALTER TABLE clipboard_items ADD COLUMN ocrText TEXT")
+    }
+
     // MARK: - Helpers
 
     @discardableResult
@@ -101,12 +109,15 @@ final class StorageService {
         let createdAt = doubleToDate(sqlite3_column_double(stmt, 5))
         let lastUsedAt = doubleToDate(sqlite3_column_double(stmt, 6))
         let useCount = Int(sqlite3_column_int(stmt, 7))
+        let ocrText: String? = sqlite3_column_type(stmt, 8) != SQLITE_NULL
+            ? String(cString: sqlite3_column_text(stmt, 8)) : nil
 
         return ClipboardItem(
             id: id,
             content: content,
             contentType: contentType,
             appName: appName,
+            ocrText: ocrText,
             isFavorite: isFavorite,
             createdAt: createdAt,
             lastUsedAt: lastUsedAt,
@@ -223,7 +234,9 @@ final class StorageService {
 
         let sql = """
             SELECT * FROM clipboard_items
-            WHERE content LIKE ? ESCAPE '\\' OR appName LIKE ? ESCAPE '\\'
+            WHERE content LIKE ? ESCAPE '\\'
+               OR appName LIKE ? ESCAPE '\\'
+               OR ocrText LIKE ? ESCAPE '\\'
             ORDER BY lastUsedAt DESC LIMIT ?
             """
         var stmt: OpaquePointer?
@@ -233,13 +246,26 @@ final class StorageService {
         let pattern = "%\(escaped)%"
         bindText(stmt, index: 1, value: pattern)
         bindText(stmt, index: 2, value: pattern)
-        sqlite3_bind_int(stmt, 3, Int32(limit))
+        bindText(stmt, index: 3, value: pattern)
+        sqlite3_bind_int(stmt, 4, Int32(limit))
 
         var items: [ClipboardItem] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             items.append(readItem(from: stmt))
         }
         return items
+    }
+
+    /// 更新图片条目的 OCR 识别文本
+    func updateOCRText(id: Int64, ocrText: String) {
+        let sql = "UPDATE clipboard_items SET ocrText = ? WHERE id = ?"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+        defer { sqlite3_finalize(stmt) }
+
+        bindText(stmt, index: 1, value: ocrText)
+        sqlite3_bind_int64(stmt, 2, id)
+        sqlite3_step(stmt)
     }
 
     /// 更新条目的使用时间和次数（选中使用时调用，使其排到最前）

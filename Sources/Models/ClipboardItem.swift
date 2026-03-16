@@ -15,6 +15,7 @@ struct ClipboardItem: Identifiable, Equatable {
     var content: String
     var contentType: ClipboardContentType
     var appName: String?
+    var ocrText: String?
     var isFavorite: Bool
     var createdAt: Date
     var lastUsedAt: Date
@@ -35,6 +36,7 @@ struct ClipboardItem: Identifiable, Equatable {
         content: String,
         contentType: ClipboardContentType = .text,
         appName: String? = nil,
+        ocrText: String? = nil,
         isFavorite: Bool = false,
         createdAt: Date = Date(),
         lastUsedAt: Date = Date(),
@@ -49,6 +51,7 @@ struct ClipboardItem: Identifiable, Equatable {
         }
         self.contentType = contentType
         self.appName = appName
+        self.ocrText = ocrText
         self.isFavorite = isFavorite
         self.createdAt = createdAt
         self.lastUsedAt = lastUsedAt
@@ -58,6 +61,10 @@ struct ClipboardItem: Identifiable, Equatable {
     /// Content preview (truncated for display)
     var preview: String {
         if contentType == .image {
+            if let ocr = ocrText, !ocr.isEmpty {
+                let trimmed = ocr.replacingOccurrences(of: "\n", with: " ").prefix(60)
+                return "[Image: \(trimmed)]"
+            }
             return "[Image]"
         }
         let maxLength = 100
