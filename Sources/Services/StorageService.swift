@@ -131,8 +131,8 @@ final class StorageService {
     @discardableResult
     func save(_ item: ClipboardItem) -> ClipboardItem {
         let sql = """
-            INSERT INTO clipboard_items (content, contentType, appName, isFavorite, createdAt, lastUsedAt, useCount)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO clipboard_items (content, contentType, appName, ocrText, isFavorite, createdAt, lastUsedAt, useCount)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -148,10 +148,15 @@ final class StorageService {
         } else {
             sqlite3_bind_null(stmt, 3)
         }
-        sqlite3_bind_int(stmt, 4, item.isFavorite ? 1 : 0)
-        sqlite3_bind_double(stmt, 5, dateToDouble(item.createdAt))
-        sqlite3_bind_double(stmt, 6, dateToDouble(item.lastUsedAt))
-        sqlite3_bind_int(stmt, 7, Int32(item.useCount))
+        if let ocrText = item.ocrText {
+            bindText(stmt, index: 4, value: ocrText)
+        } else {
+            sqlite3_bind_null(stmt, 4)
+        }
+        sqlite3_bind_int(stmt, 5, item.isFavorite ? 1 : 0)
+        sqlite3_bind_double(stmt, 6, dateToDouble(item.createdAt))
+        sqlite3_bind_double(stmt, 7, dateToDouble(item.lastUsedAt))
+        sqlite3_bind_int(stmt, 8, Int32(item.useCount))
 
         if sqlite3_step(stmt) == SQLITE_DONE {
             var saved = item

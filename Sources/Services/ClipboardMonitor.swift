@@ -193,8 +193,9 @@ final class ClipboardMonitor: ObservableObject {
         if savedItem.contentType == .image, let id = savedItem.id {
             OCRService.shared.recognizeText(imageAt: savedItem.content) { [weak self] ocrText in
                 guard let ocrText = ocrText else { return }
-                self?.storage.updateOCRText(id: id, ocrText: ocrText)
+                // DB 操作和 UI 刷新都在主线程，避免多线程写入 SQLite
                 DispatchQueue.main.async {
+                    self?.storage.updateOCRText(id: id, ocrText: ocrText)
                     self?.loadHistory()
                 }
             }

@@ -122,7 +122,8 @@ struct ImageThumbnail: View {
     let size: CGFloat
 
     @State private var nsImage: NSImage?
-    @State private var isThumbHovered = false
+    @State private var showPreview = false
+    @State private var hoverTask: DispatchWorkItem?
 
     /// 预览图最大尺寸
     private let previewMaxSize: CGFloat = 200
@@ -143,8 +144,19 @@ struct ImageThumbnail: View {
                     .frame(width: size, height: size)
             }
         }
-        .onHover { isThumbHovered = $0 }
-        .popover(isPresented: $isThumbHovered, arrowEdge: .trailing) {
+        .onHover { hovering in
+            hoverTask?.cancel()
+            if hovering {
+                let task = DispatchWorkItem { showPreview = true }
+                hoverTask = task
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: task)
+            } else {
+                let task = DispatchWorkItem { showPreview = false }
+                hoverTask = task
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: task)
+            }
+        }
+        .popover(isPresented: $showPreview, arrowEdge: .trailing) {
             ImagePreview(path: path, maxSize: previewMaxSize)
         }
         .onAppear {
@@ -154,20 +166,41 @@ struct ImageThumbnail: View {
 
     private func loadThumbnail() {
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let image = NSImage(contentsOfFile: path) else { return }
+            guard let image = NSImage(contentsOfFile: path),
+                  let tiffData = image.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: tiffData)
+            else { return }
 
             let targetPixels = size * 2  // @2x retina
-            let originalSize = image.size
-            let scale = min(targetPixels / originalSize.width, targetPixels / originalSize.height, 1.0)
-            let newSize = NSSize(width: originalSize.width * scale, height: originalSize.height * scale)
+            let origW = CGFloat(bitmap.pixelsWide)
+            let origH = CGFloat(bitmap.pixelsHigh)
+            let scale = min(targetPixels / origW, targetPixels / origH, 1.0)
+            let newW = Int(origW * scale)
+            let newH = Int(origH * scale)
 
-            let thumbnail = NSImage(size: newSize)
-            thumbnail.lockFocus()
-            image.draw(in: NSRect(origin: .zero, size: newSize),
-                       from: NSRect(origin: .zero, size: originalSize),
+            guard let resized = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: newW,
+                pixelsHigh: newH,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            ) else { return }
+
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: resized)
+            image.draw(in: NSRect(x: 0, y: 0, width: newW, height: newH),
+                       from: .zero,
                        operation: .copy,
                        fraction: 1.0)
-            thumbnail.unlockFocus()
+            NSGraphicsContext.restoreGraphicsState()
+
+            let thumbnail = NSImage(size: NSSize(width: newW, height: newH))
+            thumbnail.addRepresentation(resized)
 
             DispatchQueue.main.async {
                 nsImage = thumbnail
