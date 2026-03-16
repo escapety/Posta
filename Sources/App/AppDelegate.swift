@@ -102,11 +102,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupPanel() {
         panel = FloatingPanel()
         let historyView = ClipboardHistoryView(
+            onItemSelected: { [weak self] item in
+                self?.handleItemSelected(item)
+            },
             onDismiss: { [weak self] in
                 self?.hidePanel()
             }
         )
         panel?.contentView = NSHostingView(rootView: historyView)
+    }
+
+    /// Handle item selection: close panel, copy to clipboard, then paste
+    private func handleItemSelected(_ item: ClipboardItem) {
+        // 1. Close panel so the previous app regains focus
+        hidePanel()
+
+        // 2. Copy content to clipboard
+        monitor.copyToClipboard(item)
+
+        // 3. Wait for focus to return to the previous app, then Cmd+V
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            PasteService.shared.simulatePaste()
+        }
     }
 
     private func togglePanel() {

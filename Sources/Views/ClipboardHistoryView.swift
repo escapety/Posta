@@ -10,6 +10,8 @@ struct ClipboardHistoryView: View {
     @State private var showClearConfirmation = false
     @State private var keyMonitor: Any?
 
+    /// Called with the selected item when user picks one
+    var onItemSelected: ((ClipboardItem) -> Void)?
     var onDismiss: (() -> Void)?
 
     private let pageSize = AppConstants.pageSize
@@ -127,13 +129,11 @@ struct ClipboardHistoryView: View {
     private func moveSelection(_ delta: Int) {
         let newIndex = selectedIndex + delta
         if newIndex < 0 {
-            // At top of page, go to previous page's last item
             if currentPage > 0 {
                 currentPage -= 1
                 selectedIndex = pageItems.count - 1
             }
         } else if newIndex >= pageItems.count {
-            // At bottom of page, go to next page's first item
             if currentPage < totalPages - 1 {
                 currentPage += 1
                 selectedIndex = 0
@@ -161,7 +161,6 @@ struct ClipboardHistoryView: View {
             currentPage += 1
             selectedIndex = 0
         } else {
-            // Wrap to first page
             currentPage = 0
             selectedIndex = 0
         }
@@ -172,7 +171,6 @@ struct ClipboardHistoryView: View {
             currentPage -= 1
             selectedIndex = 0
         } else {
-            // Wrap to last page
             currentPage = totalPages - 1
             selectedIndex = 0
         }
@@ -260,7 +258,6 @@ struct ClipboardHistoryView: View {
                     onSelect: { selectItem(item) },
                     onDelete: {
                         monitor.deleteItem(item)
-                        // Fix selection and page after delete
                         let newTotal = allItems.count - 1
                         let newTotalPages = max(1, (newTotal + pageSize - 1) / pageSize)
                         if currentPage >= newTotalPages {
@@ -318,7 +315,6 @@ struct ClipboardHistoryView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 0) {
-            // Clear button
             Button(action: { showClearConfirmation = true }) {
                 Image(systemName: "trash")
                     .font(.system(size: 10))
@@ -329,7 +325,6 @@ struct ClipboardHistoryView: View {
 
             Spacer()
 
-            // Page indicator
             if totalPages > 1 {
                 HStack(spacing: 4) {
                     Text("Shift+Tab")
@@ -362,7 +357,6 @@ struct ClipboardHistoryView: View {
 
             Spacer()
 
-            // Shortcut hint
             Text(shortcutDisplayText)
                 .font(.system(size: 8))
                 .foregroundColor(.secondary.opacity(0.5))
@@ -374,16 +368,7 @@ struct ClipboardHistoryView: View {
     // MARK: - Actions
 
     private func selectItem(_ item: ClipboardItem) {
-        onDismiss?()
-
-        monitor.copyToClipboard(item)
-
-        switch item.contentType {
-        case .image:
-            PasteService.shared.simulatePaste()
-        case .text, .richText, .url, .filePath:
-            PasteService.shared.typeText(item.content)
-        }
+        onItemSelected?(item)
     }
 }
 
