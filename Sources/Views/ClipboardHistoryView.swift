@@ -246,9 +246,10 @@ struct ClipboardHistoryView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Item List (fixed 9 rows, no scroll)
+    // MARK: - Item List
 
     private var itemList: some View {
+        ScrollView(.vertical, showsIndicators: false) {
         VStack(spacing: 1) {
             ForEach(Array(pageItems.enumerated()), id: \.element.id) { index, item in
                 ClipboardItemRow(
@@ -277,12 +278,13 @@ struct ClipboardHistoryView: View {
             let emptySlots = pageSize - pageItems.count
             if emptySlots > 0 {
                 ForEach(0..<emptySlots, id: \.self) { _ in
-                    Color.clear.frame(height: 30)
+                    Color.clear.frame(height: 28)
                 }
             }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
+        }
     }
 
     // MARK: - Empty State

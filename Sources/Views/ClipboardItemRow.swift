@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 单条剪切板记录行视图 - 紧凑单行布局
+/// 单条剪切板记录行视图
 struct ClipboardItemRow: View {
     let item: ClipboardItem
     let displayNumber: Int   // 1-9 display number
@@ -11,8 +11,9 @@ struct ClipboardItemRow: View {
 
     @State private var isHovered = false
 
-    private let rowHeight: CGFloat = 30
-    private let thumbnailSize: CGFloat = 22
+    private var isImage: Bool { item.contentType == .image }
+    private var rowHeight: CGFloat { isImage ? 44 : 28 }
+    private let thumbnailSize: CGFloat = 36
 
     var body: some View {
         HStack(spacing: 6) {
@@ -28,8 +29,8 @@ struct ClipboardItemRow: View {
                 )
                 .cornerRadius(3)
 
-            // Content type icon (or thumbnail for images)
-            if item.contentType == .image {
+            // Thumbnail for images, icon for others
+            if isImage {
                 ImageThumbnail(path: item.content, size: thumbnailSize)
             } else {
                 contentTypeIcon
@@ -76,7 +77,7 @@ struct ClipboardItemRow: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.vertical, isImage ? 3 : 4)
         .frame(height: rowHeight)
         .background(
             isSelected
@@ -105,7 +106,7 @@ struct ClipboardItemRow: View {
 
     @ViewBuilder
     private var contentPreview: some View {
-        if item.contentType == .image {
+        if isImage {
             Text("[Image]")
                 .foregroundColor(.secondary)
         } else {
@@ -116,12 +117,15 @@ struct ClipboardItemRow: View {
 
 // MARK: - Image Thumbnail
 
-/// 从文件路径加载缩略图，带缓存
 struct ImageThumbnail: View {
     let path: String
     let size: CGFloat
 
     @State private var nsImage: NSImage?
+    @State private var isThumbHovered = false
+
+    /// 预览图最大尺寸
+    private let previewMaxSize: CGFloat = 200
 
     var body: some View {
         Group {
@@ -131,13 +135,17 @@ struct ImageThumbnail: View {
                     .aspectRatio(contentMode: .fill)
                     .frame(width: size, height: size)
                     .clipped()
-                    .cornerRadius(3)
+                    .cornerRadius(4)
             } else {
                 Image(systemName: "photo")
-                    .font(.system(size: 11))
+                    .font(.system(size: 14))
                     .foregroundColor(.secondary)
                     .frame(width: size, height: size)
             }
+        }
+        .onHover { isThumbHovered = $0 }
+        .popover(isPresented: $isThumbHovered, arrowEdge: .trailing) {
+            ImagePreview(path: path, maxSize: previewMaxSize)
         }
         .onAppear {
             loadThumbnail()
@@ -148,7 +156,6 @@ struct ImageThumbnail: View {
         DispatchQueue.global(qos: .userInitiated).async {
             guard let image = NSImage(contentsOfFile: path) else { return }
 
-            // Downscale to thumbnail size for performance
             let targetPixels = size * 2  // @2x retina
             let originalSize = image.size
             let scale = min(targetPixels / originalSize.width, targetPixels / originalSize.height, 1.0)
@@ -164,6 +171,47 @@ struct ImageThumbnail: View {
 
             DispatchQueue.main.async {
                 nsImage = thumbnail
+            }
+        }
+    }
+}
+
+// MARK: - Image Preview (popover on hover)
+
+struct ImagePreview: View {
+    let path: String
+    let maxSize: CGFloat
+
+    @State private var nsImage: NSImage?
+
+    var body: some View {
+        Group {
+            if let nsImage = nsImage {
+                let imgSize = nsImage.size
+                let scale = min(maxSize / imgSize.width, maxSize / imgSize.height, 1.0)
+                let w = imgSize.width * scale
+                let h = imgSize.height * scale
+
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: w, height: h)
+            } else {
+                ProgressView()
+                    .frame(width: 80, height: 80)
+            }
+        }
+        .padding(6)
+        .onAppear {
+            loadImage()
+        }
+    }
+
+    private func loadImage() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let image = NSImage(contentsOfFile: path) else { return }
+            DispatchQueue.main.async {
+                nsImage = image
             }
         }
     }

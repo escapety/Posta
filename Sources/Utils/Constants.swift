@@ -11,8 +11,8 @@ enum AppConstants {
     static let databaseFileName = "clipboard_history.sqlite"
 
     // UI
-    static let panelWidth: CGFloat = 380
-    static let panelHeight: CGFloat = 420
+    static let panelWidth: CGFloat = 360
+    static let panelHeight: CGFloat = 380
     static let pageSize = 9
 
     // Excluded password manager bundle IDs
