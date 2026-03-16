@@ -11,6 +11,9 @@ struct ClipboardItemRow: View {
 
     @State private var isHovered = false
 
+    private let rowHeight: CGFloat = 30
+    private let thumbnailSize: CGFloat = 22
+
     var body: some View {
         HStack(spacing: 6) {
             // Number badge
@@ -25,13 +28,17 @@ struct ClipboardItemRow: View {
                 )
                 .cornerRadius(3)
 
-            // Content type icon
-            contentTypeIcon
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
-                .frame(width: 14)
+            // Content type icon (or thumbnail for images)
+            if item.contentType == .image {
+                ImageThumbnail(path: item.content, size: thumbnailSize)
+            } else {
+                contentTypeIcon
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .frame(width: 14)
+            }
 
-            // Content - single line
+            // Content preview
             contentPreview
                 .font(.system(size: 12))
                 .lineLimit(1)
@@ -40,7 +47,7 @@ struct ClipboardItemRow: View {
 
             Spacer(minLength: 4)
 
-            // Time + app (compact)
+            // Time
             Text(item.timeAgo)
                 .font(.system(size: 9))
                 .foregroundColor(.secondary.opacity(0.7))
@@ -70,7 +77,7 @@ struct ClipboardItemRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .frame(height: 30)
+        .frame(height: rowHeight)
         .background(
             isSelected
                 ? Color.accentColor.opacity(0.18)
@@ -103,6 +110,61 @@ struct ClipboardItemRow: View {
                 .foregroundColor(.secondary)
         } else {
             Text(item.preview)
+        }
+    }
+}
+
+// MARK: - Image Thumbnail
+
+/// 从文件路径加载缩略图，带缓存
+struct ImageThumbnail: View {
+    let path: String
+    let size: CGFloat
+
+    @State private var nsImage: NSImage?
+
+    var body: some View {
+        Group {
+            if let nsImage = nsImage {
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size, height: size)
+                    .clipped()
+                    .cornerRadius(3)
+            } else {
+                Image(systemName: "photo")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .frame(width: size, height: size)
+            }
+        }
+        .onAppear {
+            loadThumbnail()
+        }
+    }
+
+    private func loadThumbnail() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let image = NSImage(contentsOfFile: path) else { return }
+
+            // Downscale to thumbnail size for performance
+            let targetPixels = size * 2  // @2x retina
+            let originalSize = image.size
+            let scale = min(targetPixels / originalSize.width, targetPixels / originalSize.height, 1.0)
+            let newSize = NSSize(width: originalSize.width * scale, height: originalSize.height * scale)
+
+            let thumbnail = NSImage(size: newSize)
+            thumbnail.lockFocus()
+            image.draw(in: NSRect(origin: .zero, size: newSize),
+                       from: NSRect(origin: .zero, size: originalSize),
+                       operation: .copy,
+                       fraction: 1.0)
+            thumbnail.unlockFocus()
+
+            DispatchQueue.main.async {
+                nsImage = thumbnail
+            }
         }
     }
 }

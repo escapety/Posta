@@ -87,29 +87,15 @@ final class ClipboardMonitor: ObservableObject {
         return false
     }
 
+    /// 图片文件扩展名
+    private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "bmp", "tiff", "tif", "webp", "heic"]
+
     /// 读取剪切板内容
     private func readClipboardContent(appName: String?) -> ClipboardItem? {
-        // Priority: URL > file path > image > plain text
-        if let urlString = pasteboard.string(forType: .URL),
-           !urlString.isEmpty
-        {
-            return ClipboardItem(
-                content: urlString,
-                contentType: .url,
-                appName: appName
-            )
-        }
+        // Priority: image > URL > file path > plain text
+        // Image first, so screenshots and copied images are always saved as image type
 
-        if let filePaths = pasteboard.propertyList(forType: .fileURL) as? String,
-           !filePaths.isEmpty
-        {
-            return ClipboardItem(
-                content: filePaths,
-                contentType: .filePath,
-                appName: appName
-            )
-        }
-
+        // 1. Image data (screenshots, copy from image editors, etc.)
         if let imageData = pasteboard.data(forType: .tiff) ?? pasteboard.data(forType: .png) {
             if let savedPath = saveImage(imageData) {
                 return ClipboardItem(
@@ -120,6 +106,41 @@ final class ClipboardMonitor: ObservableObject {
             }
         }
 
+        // 2. File URL — if it's an image file, treat as image; otherwise as filePath
+        if let fileURLString = pasteboard.propertyList(forType: .fileURL) as? String,
+           !fileURLString.isEmpty,
+           let fileURL = URL(string: fileURLString)
+        {
+            let ext = fileURL.pathExtension.lowercased()
+            if Self.imageExtensions.contains(ext),
+               let imageData = try? Data(contentsOf: fileURL),
+               let savedPath = saveImage(imageData)
+            {
+                return ClipboardItem(
+                    content: savedPath,
+                    contentType: .image,
+                    appName: appName
+                )
+            }
+            return ClipboardItem(
+                content: fileURLString,
+                contentType: .filePath,
+                appName: appName
+            )
+        }
+
+        // 3. URL
+        if let urlString = pasteboard.string(forType: .URL),
+           !urlString.isEmpty
+        {
+            return ClipboardItem(
+                content: urlString,
+                contentType: .url,
+                appName: appName
+            )
+        }
+
+        // 4. Plain text
         if let text = pasteboard.string(forType: .string),
            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
