@@ -10,6 +10,13 @@ struct ClipboardHistoryView: View {
     @State private var showClearConfirmation = false
     @State private var keyMonitor: Any?
 
+    /// Custom notification posted by AppDelegate when the panel is shown
+    static let panelDidOpenNotification = Notification.Name("PostaPanelDidOpen")
+
+    private let panelDidOpen = NotificationCenter.default.publisher(
+        for: ClipboardHistoryView.panelDidOpenNotification
+    )
+
     /// Called with the selected item when user picks one
     var onItemSelected: ((ClipboardItem) -> Void)?
     var onDismiss: (() -> Void)?
@@ -64,10 +71,20 @@ struct ClipboardHistoryView: View {
         .onAppear {
             selectedIndex = 0
             currentPage = 0
+            searchText = ""
+            showFavoritesOnly = false
             installKeyMonitor()
         }
         .onDisappear {
             removeKeyMonitor()
+        }
+        .onReceive(panelDidOpen) { _ in
+            // Reset to first page every time the panel opens
+            selectedIndex = 0
+            currentPage = 0
+            if !searchText.isEmpty {
+                searchText = ""
+            }
         }
         .alert("Clear History", isPresented: $showClearConfirmation) {
             Button("Cancel", role: .cancel) {}
@@ -86,8 +103,26 @@ struct ClipboardHistoryView: View {
         22: 6, 26: 7, 28: 8, 25: 9,
     ]
 
+    /// Check if the current first responder has active IME composing text
+    private func isIMEComposing() -> Bool {
+        guard let responder = NSApp.keyWindow?.firstResponder else { return false }
+        if let textInput = responder as? NSTextInputClient {
+            let range = textInput.markedRange()
+            return range.location != NSNotFound && range.length > 0
+        }
+        return false
+    }
+
     private func installKeyMonitor() {
+        // Prevent duplicate monitors
+        removeKeyMonitor()
+
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // When IME is composing, let all keys pass through to the IME
+            if isIMEComposing() {
+                return event
+            }
+
             let keyCode = Int(event.keyCode)
 
             switch keyCode {

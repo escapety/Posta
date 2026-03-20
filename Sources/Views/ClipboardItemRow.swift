@@ -162,6 +162,11 @@ struct ImageThumbnail: View {
         .onAppear {
             loadThumbnail()
         }
+        .onDisappear {
+            hoverTask?.cancel()
+            hoverTask = nil
+            showPreview = false
+        }
     }
 
     private func loadThumbnail() {
@@ -174,9 +179,10 @@ struct ImageThumbnail: View {
             let targetPixels = size * 2  // @2x retina
             let origW = CGFloat(bitmap.pixelsWide)
             let origH = CGFloat(bitmap.pixelsHigh)
+            guard origW > 0, origH > 0 else { return }
             let scale = min(targetPixels / origW, targetPixels / origH, 1.0)
-            let newW = Int(origW * scale)
-            let newH = Int(origH * scale)
+            let newW = max(1, Int(origW * scale))
+            let newH = max(1, Int(origH * scale))
 
             guard let resized = NSBitmapImageRep(
                 bitmapDataPlanes: nil,
@@ -221,14 +227,19 @@ struct ImagePreview: View {
         Group {
             if let nsImage = nsImage {
                 let imgSize = nsImage.size
-                let scale = min(maxSize / imgSize.width, maxSize / imgSize.height, 1.0)
-                let w = imgSize.width * scale
-                let h = imgSize.height * scale
+                if imgSize.width > 0, imgSize.height > 0 {
+                    let scale = min(maxSize / imgSize.width, maxSize / imgSize.height, 1.0)
+                    let w = imgSize.width * scale
+                    let h = imgSize.height * scale
 
-                Image(nsImage: nsImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: w, height: h)
+                    Image(nsImage: nsImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: w, height: h)
+                } else {
+                    Image(nsImage: nsImage)
+                        .frame(width: 80, height: 80)
+                }
             } else {
                 ProgressView()
                     .frame(width: 80, height: 80)

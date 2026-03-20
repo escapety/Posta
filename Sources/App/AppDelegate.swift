@@ -9,6 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let monitor = ClipboardMonitor.shared
     private let hotKeyService = HotKeyService.shared
 
+    /// Guard against toggling the panel while it is animating or mid-render
+    private var isTogglingPanel = false
+
     // MARK: - Application Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -127,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func togglePanel() {
+        guard !isTogglingPanel else { return }
         if let panel = panel, panel.isVisible {
             hidePanel()
         } else {
@@ -139,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showPanelNearStatusItem() {
+        guard !isTogglingPanel else { return }
         guard let panel = panel, let button = statusItem.button else { return }
         guard let buttonWindow = button.window else {
             // Fallback: show at mouse location if window not available
@@ -153,15 +158,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let x = buttonFrame.origin.x + buttonFrame.width / 2 - panelWidth / 2
         let y = buttonFrame.origin.y - panelHeight - 4
 
+        // Load data before showing the panel to avoid mutating @Published mid-render
+        monitor.loadHistory()
+
         panel.setFrame(
             NSRect(x: x, y: y, width: panelWidth, height: panelHeight),
             display: true
         )
         panel.makeKeyAndOrderFront(nil)
-        monitor.loadHistory()
+
+        // Post notification after a brief delay so SwiftUI can finish its layout pass
+        isTogglingPanel = true
+        DispatchQueue.main.async { [weak self] in
+            NotificationCenter.default.post(name: ClipboardHistoryView.panelDidOpenNotification, object: nil)
+            self?.isTogglingPanel = false
+        }
     }
 
     private func showPanelAtMouseLocation() {
+        guard !isTogglingPanel else { return }
         guard let panel = panel else { return }
         let mouseLocation = NSEvent.mouseLocation
 
@@ -180,16 +195,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         x = max(screenFrame.minX, min(x, screenFrame.maxX - panelWidth))
         y = max(screenFrame.minY, min(y, screenFrame.maxY - panelHeight))
 
+        // Load data before showing the panel to avoid mutating @Published mid-render
+        monitor.loadHistory()
+
         panel.setFrame(
             NSRect(x: x, y: y, width: panelWidth, height: panelHeight),
             display: true
         )
         panel.makeKeyAndOrderFront(nil)
-        monitor.loadHistory()
+
+        // Post notification after a brief delay so SwiftUI can finish its layout pass
+        isTogglingPanel = true
+        DispatchQueue.main.async { [weak self] in
+            NotificationCenter.default.post(name: ClipboardHistoryView.panelDidOpenNotification, object: nil)
+            self?.isTogglingPanel = false
+        }
     }
 
     private func hidePanel() {
+        guard !isTogglingPanel else { return }
+        isTogglingPanel = true
         panel?.orderOut(nil)
+        // Allow the next toggle after the current run loop iteration completes
+        DispatchQueue.main.async { [weak self] in
+            self?.isTogglingPanel = false
+        }
     }
 
     // MARK: - Hot Key
@@ -197,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupHotKey() {
         hotKeyService.onHotKeyPressed = { [weak self] in
             guard let self = self else { return }
+            guard !self.isTogglingPanel else { return }
             if let panel = self.panel, panel.isVisible {
                 self.hidePanel()
             } else {
