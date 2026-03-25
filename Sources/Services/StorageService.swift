@@ -213,9 +213,22 @@ final class StorageService {
     }
 
     /// 获取所有历史记录（按时间倒序），使用用户设置的最大条数
+    /// 收藏条目始终返回，不受 LIMIT 限制
     func fetchAll(limit: Int? = nil) -> [ClipboardItem] {
         let effectiveLimit = limit ?? maxHistoryCount
-        let sql = "SELECT * FROM clipboard_items ORDER BY lastUsedAt DESC LIMIT ?"
+        // Union: all favorites (unlimited) + most recent non-favorites (limited),
+        // then sort the combined result by lastUsedAt descending.
+        let sql = """
+            SELECT * FROM (
+                SELECT * FROM clipboard_items WHERE isFavorite = 1
+                UNION ALL
+                SELECT * FROM (
+                    SELECT * FROM clipboard_items WHERE isFavorite = 0
+                    ORDER BY lastUsedAt DESC LIMIT ?
+                )
+            )
+            ORDER BY lastUsedAt DESC
+            """
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
         defer { sqlite3_finalize(stmt) }
