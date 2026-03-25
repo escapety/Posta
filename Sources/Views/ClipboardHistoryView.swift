@@ -142,6 +142,16 @@ struct ClipboardHistoryView: View {
                     nextPage()
                 }
                 return nil
+            case 122: // F1 → Show All
+                showFavoritesOnly = false
+                currentPage = 0
+                selectedIndex = 0
+                return nil
+            case 120: // F2 → Show Favorites
+                showFavoritesOnly = true
+                currentPage = 0
+                selectedIndex = 0
+                return nil
             default:
                 if let num = Self.numberKeyCodes[keyCode],
                    event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
@@ -393,6 +403,16 @@ struct ClipboardHistoryView: View {
             }
 
             Spacer()
+
+            Text("F1/F2")
+                .font(.system(size: 8))
+                .foregroundColor(.secondary.opacity(0.5))
+                .help("F1: All, F2: Favorites")
+
+            Text("·")
+                .font(.system(size: 8))
+                .foregroundColor(.secondary.opacity(0.3))
+                .padding(.horizontal, 2)
 
             Text(shortcutDisplayText)
                 .font(.system(size: 8))
